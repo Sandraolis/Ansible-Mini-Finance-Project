@@ -1,0 +1,74 @@
+# Play1 = Install and Configure Web Server
+
+- name: Install and configure nginx
+  hosts: web
+  become: true
+
+  tasks:
+    - name: Update apt Cache 
+      apt:
+        update_cache: yes
+
+    - name: install Nginx and Git
+      apt:
+        name: 
+          - nginx
+          - git
+        state: present
+
+    - name: Ensure nginx is running and enabled
+      service:
+        name: nginx
+        state: started
+        enabled: yes
+
+# Play 2: Clone & Deploy Site
+
+- name: Deploy Mini Finance Site
+  hosts: web
+  become: true
+
+  handlers:
+    - name: reload nginx
+      service:
+        name: nginx
+        state: reloaded
+
+  tasks:
+    - name: Clone the repository
+      git:
+        repo: https://github.com/pravinmishraaws/mini_finance
+        dest: /tmp/mini_finance
+        accept_hostkey: yes
+        version: main
+
+    - name: Copy site content to web root
+      copy:
+        src: /tmp/mini_finance/
+        dest: /var/www/html/
+        remote_src: yes
+      notify: reload nginx
+
+    - name: Set ownership to www-data
+      file:
+        path: /var/www/html/
+        owner: www-data
+        group: www-data
+        recurse: yes
+
+
+# Play 3: Verify Deployment
+
+- name: Verify deployment
+  hosts: localhost
+  connection: local
+
+  vars:
+    web_ip: "{{ hostvars[groups['web'][0]].ansible_host }}"
+
+  tasks:
+    - name: Check if site return HTTP 200
+      uri:
+        url: "http://{{ web_ip }}"
+        status_code: 200
+
